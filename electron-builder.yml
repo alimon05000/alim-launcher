@@ -27,6 +27,6 @@ nsis:
   deleteAppDataOnUninstall: false
 publish:
   provider: github
-  owner: maga17mm-hub
+  owner: alimon05000
   repo: alim-launcher
   releaseType: release

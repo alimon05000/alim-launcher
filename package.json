@@ -1,6 +1,6 @@
 {
   "name": "alim-launcher",
-  "version": "1.0.2",
+  "version": "1.1.1",
   "description": "Alim Launcher — Minecraft Java Edition",
   "main": "out/main.js",
   "scripts": {
@@ -40,6 +40,7 @@
     "@xmcl/unzip": "2.1.2",
     "electron-updater": "^6.8.9",
     "lucide-react": "^1.59.0",
+    "prismarine-nbt": "^2.8.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "skinview3d": "^3.4.2",
@@ -49,7 +50,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/maga17mm-hub/alim-launcher.git"
+    "url": "https://github.com/alimon05000/alim-launcher.git"
   },
   "overrides": {
     "undici": "7.30.1",

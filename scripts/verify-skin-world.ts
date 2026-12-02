@@ -1,0 +1,9 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { Store } from '../electron/store';
+import { Game } from '../electron/game';
+import { Content } from '../electron/content';
+import { Skins } from '../electron/skins';
+import { Optimization } from '../electron/optimization';
+async function main(){const data=path.resolve('work/update-1.1/acceptance'),store=new Store(data);await store.load();const p=store.state.profiles[0],game=new Game(store),content=new Content(game),skins=new Skins(game,content),optimization=new Optimization(game,content);const live=JSON.parse(await fs.readFile(path.join(process.env.APPDATA!,'alim-launcher/state.json'),'utf8'));const source=path.join(live.settings.root,'profiles',live.selected,'saves');const worlds=(await fs.readdir(source,{withFileTypes:true})).filter(d=>d.isDirectory());if(!worlds.length)throw new Error('Для проверки нужен тестовый мир');const target=path.join(game.folder(p),'saves','SkinAcceptance');try{await fs.access(path.join(target,'level.dat'));}catch{await fs.cp(path.join(source,worlds[0].name),target,{recursive:true});}for(const file of ['skin.png','skin-model.json'])await fs.copyFile(path.join(process.env.APPDATA!,'alim-launcher',file),path.join(data,file));game.prepareSkin=id=>skins.prepare(id);game.on('log',l=>{if(/скин|Skin|Joined|logged in|запущен|ERROR/.test(l))console.log(l);});if(!(await optimization.status(p.id)).active)console.log(await optimization.apply(p.id,'balanced',true));await game.play(p.id,['--quickPlaySingleplayer','SkinAcceptance']);console.log('TEST PID',game.child?.pid);console.log('TEST WORLD',target);const stop=async()=>{if(game.child){const exited=new Promise(r=>game.once('game-exit',r));await game.cancel();await exited;}};process.on('SIGINT',async()=>{await stop();process.exit();});const timer=setTimeout(async()=>{await stop();},12*60*1000);game.once('game-exit',()=>clearTimeout(timer));}
+main().catch(e=>{console.error(e);process.exitCode=1;});

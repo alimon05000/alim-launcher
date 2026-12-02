@@ -1,0 +1,20 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { Game } from './game';
+import type { Content } from './content';
+import { inside } from './security';
+import { json } from './network';
+const CSL='idMHQ4n2';
+export class Skins {
+ constructor(public game:Game,public content:Content){}
+ supported(id:string){return ['Fabric','Quilt','Forge','NeoForge','Forge + OptiFine'].includes(this.game.store.profile(id).loader);}
+ async status(id:string){const p=this.game.store.profile(id);return {supported:this.supported(id),saved:await fs.access(path.join(this.game.store.directory,'skin.png')).then(()=>true,()=>false),name:this.game.store.state.account?.name,profile:p.name};}
+ async prepare(id:string){const p=this.game.store.profile(id),name=this.game.store.state.account?.name;if(!name)return;let png:Buffer;try{png=await fs.readFile(path.join(this.game.store.directory,'skin.png'));}catch(e:any){if(e.code==='ENOENT')return;throw e;}if(!this.supported(id)){this.game.log('Для локального скина включите поддержку Fabric в редакторе скина.');return;}
+  const entries=await this.content.index(p),installed=entries.find(m=>m.project===CSL);const files=await this.content.list(id,'mods');if(installed?.enabled===false)throw new Error('CustomSkinLoader отключён. Включите его в разделе «Моды» для применения скина.');
+  if(!installed||!files.some(f=>f.name===installed.file&&f.enabled)){if(files.some(f=>f.enabled&&/customskinloader/i.test(f.name)))this.game.log('Используется вручную установленный CustomSkinLoader');else{const versions=await this.content.versions(id,CSL,'mods');const version=versions.find((v:any)=>v.version_type==='release');if(!version)throw new Error('Для этой сборки пока нет совместимого CustomSkinLoader. Экспортируйте PNG или выберите Fabric другой версии.');await this.content.install(id,version.id,'mods');}}
+  const folder=inside(this.game.folder(p),'CustomSkinLoader'),config=inside(folder,'CustomSkinLoader.json'),skinFile=inside(folder,'AlimLocal',name+'.png');await fs.mkdir(path.dirname(skinFile),{recursive:true});await fs.writeFile(skinFile+'.tmp',png);await fs.rename(skinFile+'.tmp',skinFile);const model=JSON.parse(await fs.readFile(path.join(this.game.store.directory,'skin-model.json'),'utf8').catch(()=>'{}')).model==='slim'?'slim':'default';let cfg:any={};try{cfg=JSON.parse(await fs.readFile(config,'utf8'));await fs.copyFile(config,config+'.before-alim.json',fs.constants.COPYFILE_EXCL).catch((e:any)=>{if(e.code!=='EEXIST')throw e;});}catch(e:any){if(e.code!=='ENOENT')throw e;}
+  // A distinct profile name avoids CSL's built-in LocalSkin updater replacing our paths.
+  cfg.loadlist=[{name:'AlimLocal',type:'Legacy',checkPNG:true,skin:'AlimLocal/{USERNAME}.png',model},...(Array.isArray(cfg.loadlist)?cfg.loadlist.filter((s:any)=>s.name!=='AlimLocal'):[{name:'Mojang',type:'MojangAPI',apiRoot:'https://api.mojang.com/',sessionRoot:'https://sessionserver.mojang.com/'}])];cfg.forceLoadAllTextures=false;cfg.enableLocalProfileCache=false;await fs.writeFile(config+'.tmp',JSON.stringify(cfg,null,2));await fs.rename(config+'.tmp',config);this.game.log(`Локальный скин ${name} (${model}) подготовлен для ${p.name}`);
+ }
+ async enable(id:string){this.game.assertIdle();const p=this.game.store.profile(id);if(!this.game.store.state.account)throw new Error('Сначала сохраните офлайн-ник в разделе «Аккаунт»');if(!this.supported(id)){if(p.loader!=='Vanilla')throw new Error('Создайте Fabric-сборку для локального скина.');const versions=await json<any[]>(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(p.minecraft)}`);const loader=versions.find(x=>x.loader.stable)?.loader.version;if(!loader)throw new Error('Для этой версии нет стабильного Fabric');const prior={...p};p.loader='Fabric';p.loaderVersion=loader;p.installedVersion=undefined;const folder=this.game.folder(p);await fs.mkdir(folder,{recursive:true});await fs.writeFile(inside(folder,'profile-before-skin.json'),JSON.stringify(prior,null,2));await this.game.store.record('Включён Fabric для локального скина: '+p.name);}await this.prepare(id);return this.status(id);}
+}

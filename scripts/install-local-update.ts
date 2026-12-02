@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { Store } from '../electron/store';
+import { Game } from '../electron/game';
+import { Content } from '../electron/content';
+import { Optimization } from '../electron/optimization';
+import { Skins } from '../electron/skins';
+async function digest(file:string){const h=createHash('sha256');for await(const b of createReadStream(file))h.update(b);return h.digest('hex');}
+async function worlds(root:string){const result:Record<string,string>={};async function walk(folder:string){for(const d of await fs.readdir(folder,{withFileTypes:true}).catch(()=>[])){const file=path.join(folder,d.name);if(d.isDirectory()&&!d.isSymbolicLink())await walk(file);else if(d.isFile())result[path.relative(root,file)]=await digest(file);}}await walk(root);return result;}
+async function main(){const directory=path.join(process.env.APPDATA!,'alim-launcher'),store=new Store(directory);await store.load();const p=store.profile(store.state.selected),game=new Game(store),content=new Content(game),optimization=new Optimization(game,content),skins=new Skins(game,content);const backup=path.resolve('work/update-1.1/backup-1.0.2');const profile=game.folder(p);try{await fs.access(path.join(backup,'receipt.json'));throw new Error('Резервная копия уже существует. Повторный запуск остановлен.');}catch(e:any){if(e.code!=='ENOENT')throw e;}await fs.mkdir(backup,{recursive:true});for(const name of ['state.json','skin.png','skin-model.json'])await fs.copyFile(path.join(directory,name),path.join(backup,name));await fs.cp(profile,path.join(backup,'profile'),{recursive:true});await fs.cp(path.resolve('work/final-install/Alim Launcher'),path.join(backup,'application'),{recursive:true});const before=await worlds(path.join(profile,'saves'));const receipt:any={date:new Date().toISOString(),directory,profile,profileId:p.id,worldFiles:before};await fs.writeFile(path.join(backup,'receipt.json'),JSON.stringify(receipt,null,2));console.log('BACKUP',backup,'WORLD FILES',Object.keys(before).length);const result=await optimization.apply(p.id,'balanced',true);await skins.prepare(p.id);const after=await worlds(path.join(profile,'saves'));if(JSON.stringify(before)!==JSON.stringify(after))throw new Error('Содержимое миров изменилось при настройке');await fs.writeFile('work/update-1.1/local-configuration.json',JSON.stringify({profile:p.name,optimization:result,skin:await skins.status(p.id),worldsUnchanged:true,worldFileCount:Object.keys(before).length},null,2));console.log('CONFIGURED',JSON.stringify(result,null,2));}
+main().catch(e=>{console.error(e);process.exitCode=1;});
