@@ -1,7 +1,7 @@
 {
   "name": "alim-launcher",
-  "version": "1.1.1",
-  "description": "Alim Launcher — Minecraft Java Edition",
+  "version": "1.2.0",
+  "description": "Lim Launcher — Minecraft Java Edition",
   "main": "out/main.js",
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
@@ -14,7 +14,7 @@
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "keywords": [],
-  "author": "Alim",
+  "author": "Lim",
   "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
@@ -39,6 +39,7 @@
     "@xmcl/task": "^4.1.1",
     "@xmcl/unzip": "2.1.2",
     "electron-updater": "^6.8.9",
+    "hyperdht": "^6.37.0",
     "lucide-react": "^1.59.0",
     "prismarine-nbt": "^2.8.0",
     "react": "^19.3.1",

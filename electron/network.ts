@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { Agent, fetch as undiciFetch } from 'undici';
 import { httpsUrl } from './security';
 
-export const USER_AGENT = 'AlimLauncher/1.1.1 (github.com/alimon05000/alim-launcher)';
+export const USER_AGENT = 'LimLauncher/1.2.0 (github.com/alimon05000/alim-launcher)';
 
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
 const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);

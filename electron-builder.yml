@@ -1,6 +1,6 @@
 appId: ru.alim.launcher
-productName: Alim Launcher
-copyright: Copyright © 2026 Alim
+productName: Lim Launcher
+copyright: Copyright © 2026 Lim
 directories:
   output: dist
   buildResources: build
@@ -8,22 +8,30 @@ files:
   - out/**/*
   - build/icon.ico
   - package.json
+  - '!node_modules/**/prebuilds/android-*'
+  - '!node_modules/**/prebuilds/darwin-*'
+  - '!node_modules/**/prebuilds/linux-*'
+  - '!node_modules/**/prebuilds/win32-arm64'
+  - '!node_modules/**/prebuilds/win32-ia32'
 asar: true
 asarUnpack:
   - node_modules/@xmcl/**/*
+  - node_modules/sodium-native/**/*
+  - node_modules/udx-native/**/*
+  - '**/*.node'
 win:
   target:
     - target: nsis
       arch: [x64]
   icon: build/icon.ico
-  artifactName: Alim-Launcher-Setup-${version}.${ext}
+  artifactName: Lim-Launcher-Setup-${version}.${ext}
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Alim Launcher
+  shortcutName: Lim Launcher
   deleteAppDataOnUninstall: false
 publish:
   provider: github

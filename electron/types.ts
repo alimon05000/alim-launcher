@@ -6,5 +6,8 @@ export interface State { settings: Settings; profiles: Profile[]; selected: stri
 export interface Progress { busy: boolean; phase: string; progress: number; total: number; running?: boolean; error?: string }
 export interface VersionInfo { id: string; type: string; releaseTime: string; url: string; sha1?: string }
 export interface UpdateState { status: string; version?: string; percent?: number; notes?: string }
-export interface Snapshot { state: State; version: string; memory: number; progress: Progress; update: UpdateState; logs: string[] }
-export interface Api { call<T = any>(method: string, payload?: unknown): Promise<T>; on(channel: 'progress' | 'log' | 'update', cb: (data: any) => void): () => void }
+export interface LanWorld { motd: string; port: number; lastSeen: number }
+export interface PeerInfo { id: string; name: string; pingMs?: number; activeConns: number; connectedAt: number }
+export interface MultiplayerState { mode: 'idle' | 'host' | 'client'; status: 'idle' | 'starting' | 'online' | 'connecting' | 'connected' | 'reconnecting' | 'error'; code?: string; hostPort?: number; autoPort: boolean; worldName?: string; portReady?: boolean; localAddress?: string; localPort?: number; hostName?: string; pingMs?: number; peers: PeerInfo[]; lanWorlds: LanWorld[]; error?: string }
+export interface Snapshot { state: State; version: string; memory: number; progress: Progress; update: UpdateState; logs: string[]; multiplayer: MultiplayerState }
+export interface Api { call<T = any>(method: string, payload?: unknown): Promise<T>; on(channel: 'progress' | 'log' | 'update' | 'multiplayer', cb: (data: any) => void): () => void }

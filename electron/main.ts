@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { autoUpdater } from 'electron-updater';
@@ -11,11 +12,17 @@ import { Content } from './content';
 import { Maps, mapCatalog } from './maps';
 import { Optimization } from './optimization';
 import { Skins } from './skins';
+import { Multiplayer } from './multiplayer';
 import { offlineUuid, inside } from './security';
 import type { UpdateState } from './types';
-if(process.env.ALIM_USER_DATA) app.setPath('userData',path.resolve(process.env.ALIM_USER_DATA));
+if(process.env.ALIM_USER_DATA) {
+ app.setPath('userData',path.resolve(process.env.ALIM_USER_DATA));
+} else {
+ const legacyDir=path.join(app.getPath('appData'),'alim-launcher');
+ if(fsSync.existsSync(path.join(legacyDir,'state.json'))) app.setPath('userData',legacyDir);
+}
 let skinSaving:Promise<void>=Promise.resolve();
-let win:BrowserWindow;let store:Store;let game:Game;let content:Content;let maps:Maps;let optimization:Optimization;let skins:Skins;let update:UpdateState={status:'idle'};
+let win:BrowserWindow;let store:Store;let game:Game;let content:Content;let maps:Maps;let optimization:Optimization;let skins:Skins;let multiplayer:Multiplayer;let update:UpdateState={status:'idle'};
 const idSchema=z.string().uuid();const categorySchema=z.enum(['mods','resourcepacks','shaderpacks']);
 const emit=(channel:string,data:any)=>{if(win&&!win.isDestroyed())win.webContents.send(channel,data);};
 const updateState=(data:UpdateState)=>{update=data;emit('update',data);};
@@ -35,7 +42,13 @@ async function handle(method:string,payload:any) {
   case 'optimization.apply':{const a=z.object({id:idSchema,preset:z.enum(['economy','balanced','quality']),mods:z.boolean()}).parse(payload);return optimization.apply(a.id,a.preset,a.mods);}
   case 'optimization.restore':return optimization.restore(idSchema.parse(payload));
   case 'optimization.fabric':return optimization.createFabric(idSchema.parse(payload));
-  case 'snapshot':return {state:store.state,version:app.getVersion(),memory:Math.floor(os.totalmem()/1024/1024),progress:game.progress,update,logs:game.logs};
+  case 'mp.status':return multiplayer.state;
+  case 'mp.scan':multiplayer.startLanScanner();return multiplayer.state;
+  case 'mp.host':{const a=z.object({port:z.number().int().min(1024).max(65535).optional(),code:z.string().max(40).optional()}).optional().parse(payload);return multiplayer.host(a?.port,a?.code);}
+  case 'mp.setPort':{const port=z.number().int().min(0).max(65535).optional().parse(payload);return multiplayer.setHostPort(port);}
+  case 'mp.join':{const code=z.string().trim().min(12).max(40).parse(payload);return multiplayer.join(code);}
+  case 'mp.stop':return multiplayer.stop();
+  case 'snapshot':return {state:store.state,version:app.getVersion(),memory:Math.floor(os.totalmem()/1024/1024),progress:game.progress,update,logs:game.logs,multiplayer:multiplayer.state};
   case 'versions':return game.versions();
   case 'loaders':{const a=z.object({minecraft:z.string().regex(/^[\w.+-]{1,100}$/),loader:z.enum(['Vanilla','Fabric','Forge','NeoForge','Quilt','OptiFine','Forge + OptiFine'])}).parse(payload);return game.loaders(a.minecraft,a.loader);}
   case 'account':{const name=z.string().regex(/^[a-zA-Z0-9_]{3,16}$/,'Ник: 3–16 латинских букв, цифр или _').parse(payload);store.state.account={name,uuid:offlineUuid(name)};await store.save();return store.state.account;}
@@ -61,7 +74,7 @@ async function handle(method:string,payload:any) {
   case 'skin.import':{const files=await selectFile(['png']);if(!files[0])return null;const data='data:image/png;base64,'+(await fs.readFile(files[0])).toString('base64');skinData(data);return data;}
   case 'skin.load':try{const model=JSON.parse(await fs.readFile(path.join(store.directory,'skin-model.json'),'utf8').catch(()=>'{"model":"default"}')).model;return {data:'data:image/png;base64,'+(await fs.readFile(path.join(store.directory,'skin.png'))).toString('base64'),model:model==='slim'?'slim':'default'};}catch(e:any){if(e.code==='ENOENT')return null;throw e;}
   case 'skin.save':{const a=z.object({data:z.string(),model:z.enum(['default','slim'])}).parse(payload);const buffer=skinData(a.data);skinSaving=skinSaving.catch(()=>{}).then(async()=>{const file=path.join(store.directory,'skin.png');await fs.writeFile(file+'.tmp',buffer);await fs.rename(file+'.tmp',file);await fs.writeFile(path.join(store.directory,'skin-model.json'),JSON.stringify({model:a.model}));});await skinSaving;return;}
-  case 'skin.export':{const buffer=skinData(payload);const r=await dialog.showSaveDialog(win,{defaultPath:'Alim-skin.png',filters:[{name:'Minecraft Skin',extensions:['png']}]});if(!r.canceled&&r.filePath)await fs.writeFile(r.filePath,buffer);return !r.canceled;}
+  case 'skin.export':{const buffer=skinData(payload);const r=await dialog.showSaveDialog(win,{defaultPath:'Lim-skin.png',filters:[{name:'Minecraft Skin',extensions:['png']}]});if(!r.canceled&&r.filePath)await fs.writeFile(r.filePath,buffer);return !r.canceled;}
   case 'update.check':if(!app.isPackaged) {updateState({status:'Проверка доступна в установленном приложении'});return;}if(['checking','downloading'].includes(update.status))return;await autoUpdater.checkForUpdates();return;
   case 'update.download':if(!app.isPackaged)throw new Error('Установите EXE');await autoUpdater.downloadUpdate();return;
   case 'update.install':game.assertIdle();if(update.status!=='downloaded')throw new Error('Обновление ещё не загружено');autoUpdater.quitAndInstall(false,true);return;
@@ -73,15 +86,15 @@ async function handle(method:string,payload:any) {
  }
 }
 async function start() {
- store=new Store(app.getPath('userData'));await store.load();game=new Game(store);content=new Content(game);maps=new Maps(game);optimization=new Optimization(game,content);skins=new Skins(game,content);game.prepareSkin=async id=>{await skinSaving;return skins.prepare(id);};
+ store=new Store(app.getPath('userData'));await store.load();game=new Game(store);content=new Content(game);maps=new Maps(game);optimization=new Optimization(game,content);skins=new Skins(game,content);multiplayer=new Multiplayer(game);game.prepareSkin=async id=>{await skinSaving;return skins.prepare(id);};
  win=new BrowserWindow({width:1320,height:850,minWidth:1000,minHeight:680,frame:false,backgroundColor:'#071713',icon:path.join(app.getAppPath(),'build','icon.ico'),show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
  const dev=process.env.ALIM_DEV_URL;
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',(e,url)=>{if(!(dev&&new URL(url).origin===new URL(dev).origin))e.preventDefault();});win.webContents.session.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  ipcMain.handle('alim',async(event,method,payload)=>{if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame)return {ok:false,error:'IPC запрещён'};try{return {ok:true,value:await handle(z.string().max(50).parse(method),payload)};}catch(e:any){game.log(e.message||String(e));return {ok:false,error:e.message||String(e)};}});
- let logBatch:string[]=[];let logTimer:ReturnType<typeof setTimeout>|undefined;game.on('progress',p=>emit('progress',p));game.on('log',line=>{logBatch.push(line);if(!logTimer)logTimer=setTimeout(()=>{logTimer=undefined;emit('log',logBatch.splice(0));},200);});game.on('game-start',()=>{if(store.state.settings.afterLaunch==='hide')win.hide();});game.on('game-exit',()=>{win.show();});
+ let logBatch:string[]=[];let logTimer:ReturnType<typeof setTimeout>|undefined;game.on('progress',p=>emit('progress',p));multiplayer.on('state',s=>emit('multiplayer',s));game.on('log',line=>{logBatch.push(line);if(!logTimer)logTimer=setTimeout(()=>{logTimer=undefined;emit('log',logBatch.splice(0));},200);});game.on('game-start',()=>{if(store.state.settings.afterLaunch==='hide')win.hide();});game.on('game-exit',()=>{win.show();});
  win.on('close',e=>{if(game.progress.busy){e.preventDefault();if(!win.isVisible())win.show();dialog.showMessageBox(win,{message:'Сначала закройте Minecraft или отмените загрузку.',type:'info'});}});
  autoUpdater.autoDownload=false;autoUpdater.autoInstallOnAppQuit=true;autoUpdater.allowPrerelease=false;
  autoUpdater.on('checking-for-update',()=>updateState({status:'checking'}));autoUpdater.on('update-not-available',()=>updateState({status:'current'}));autoUpdater.on('update-available',info=>updateState({status:'available',version:info.version,notes:typeof info.releaseNotes==='string'?info.releaseNotes:info.releaseNotes?.map(n=>n.note).join('\n')}));autoUpdater.on('download-progress',p=>updateState({...update,status:'downloading',percent:p.percent}));autoUpdater.on('update-downloaded',info=>updateState({...update,status:'downloaded',version:info.version}));autoUpdater.on('error',e=>{game.log('Обновление: '+e.message);updateState({status:'error',notes:e.message});});
  if(dev)await win.loadURL(dev);else await win.loadFile(path.join(__dirname,'renderer','index.html'));win.show();if(app.isPackaged)setTimeout(()=>{if(update.status==='idle')autoUpdater.checkForUpdates().catch(()=>{});},5000);
 }
-if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{win?.show();win?.focus();});app.whenReady().then(start).catch(e=>{dialog.showErrorBox('Alim Launcher',String(e));app.exit(1);});app.on('window-all-closed',()=>app.quit());}
+if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{win?.show();win?.focus();});app.on('before-quit',()=>{multiplayer?.stop().catch(()=>{});});app.whenReady().then(start).catch(e=>{dialog.showErrorBox('Lim Launcher',String(e));app.exit(1);});app.on('window-all-closed',()=>{multiplayer?.stop().catch(()=>{});app.quit();});}
