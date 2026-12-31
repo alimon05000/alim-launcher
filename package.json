@@ -1,6 +1,6 @@
 {
   "name": "alim-launcher",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "Lim Launcher — Minecraft Java Edition",
   "main": "out/main.js",
   "scripts": {
